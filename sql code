@@ -1,0 +1,207 @@
+-- Use the supplychain database
+USE supplychain;
+
+-- View the dataset
+SELECT * FROM `supply_chain_data`;
+
+-- Understand the table structure
+DESCRIBE `supply_chain_data`;
+
+
+-- 1. Total Revenue by Product Type
+-- Calculates the total revenue for each product type to identify top-earning categories.
+SELECT 
+    `Product type`, 
+    ROUND(SUM(`Revenue generated`), 2) AS Total_Revenue
+FROM `supply_chain_data`
+GROUP BY `Product type`
+ORDER BY Total_Revenue DESC;
+
+
+-- 2. Average Shipping Cost by Carrier
+-- Finds the average shipping cost for each carrier to evaluate cost-effectiveness.
+SELECT 
+    `Shipping carriers`, 
+    ROUND(AVG(`Shipping costs`), 2) AS Average_Shipping_Cost
+FROM `supply_chain_data`
+GROUP BY `Shipping carriers`
+ORDER BY Average_Shipping_Cost ASC;
+
+
+-- 3. Total Products Sold by Location
+-- Shows which locations have the highest product sales.
+SELECT 
+    `Location`, 
+    SUM(`Number of products sold`) AS Total_Products_Sold
+FROM `supply_chain_data`
+GROUP BY `Location`
+ORDER BY Total_Products_Sold DESC;
+
+
+-- 4. Average Defect Rate by Inspection Result
+-- Measures product quality based on inspection outcomes.
+SELECT 
+    `Inspection results`, 
+    ROUND(AVG(`Defect rates`), 2) AS Defective_Rate
+FROM `supply_chain_data`
+GROUP BY `Inspection results`
+ORDER BY Defective_Rate ASC;
+
+
+-- 5. Average Lead Time per Supplier
+-- Evaluates supplier delivery reliability.
+SELECT 
+    `Supplier name`, 
+    ROUND(AVG(`Lead times`), 2) AS Average_Lead_Time
+FROM `supply_chain_data`
+GROUP BY `Supplier name`
+ORDER BY Average_Lead_Time ASC;
+
+
+-- 6. Rank Products by Profitability
+-- Ranks SKUs by profit = revenue - manufacturing costs - shipping costs.
+SELECT 
+    `SKU`, 
+    `Product type`,
+    (`Revenue generated` - `Manufacturing costs` - `Shipping costs`) AS Profitability,
+    DENSE_RANK() OVER(
+        PARTITION BY `Product type` 
+        ORDER BY (`Revenue generated` - `Manufacturing costs` - `Shipping costs`) DESC
+    ) AS Profitability_Rank
+FROM `supply_chain_data`;
+
+
+-- 7. Cheapest and Most Expensive Carrier per Product Type
+-- Identifies cost extremes for shipping within each product type.
+SELECT DISTINCT `Product type`,
+    FIRST_VALUE(`Shipping carriers`) OVER (
+        PARTITION BY `Product type` ORDER BY AVG(`Shipping costs`) ASC
+    ) AS Cheapest_Carrier,
+    FIRST_VALUE(`Shipping carriers`) OVER (
+        PARTITION BY `Product type` ORDER BY AVG(`Shipping costs`) DESC
+    ) AS Most_Expensive_Carrier
+FROM `supply_chain_data`
+GROUP BY `Product type`, `Shipping carriers`;
+
+
+-- 8. Most Frequently Used Carrier per Product Type
+-- Finds the most used carrier for each product type.
+SELECT 
+    `Product type`, 
+    `Shipping carriers`, 
+    COUNT(*) AS Usage_Count
+FROM `supply_chain_data`
+GROUP BY `Product type`, `Shipping carriers`
+QUALIFY ROW_NUMBER() OVER (
+    PARTITION BY `Product type` ORDER BY COUNT(*) DESC
+) = 1;
+
+
+-- 9. Price vs Sales Volume
+-- Helps assess price sensitivity across product types.
+SELECT 
+    `Product type`,
+    ROUND(AVG(`Price`), 2) AS Average_Price,
+    ROUND(AVG(`Number of products sold`), 2) AS Average_Sales_Volume
+FROM `supply_chain_data`
+GROUP BY `Product type`;
+
+
+-- 10. Products at Risk of Stockout
+-- Identifies products with low stock and high sales.
+SELECT 
+    `SKU`, 
+    `Product type`, 
+    `Stock levels`, 
+    `Number of products sold`
+FROM `supply_chain_data`
+WHERE `Stock levels` < 20 
+  AND `Number of products sold` > 500
+ORDER BY `Number of products sold` DESC;
+
+
+-- 11. Fastest & Slowest Shipping Carriers by Location
+-- Shows delivery speed extremes in each location.
+SELECT DISTINCT `Location`,
+    FIRST_VALUE(`Shipping carriers`) OVER (
+        PARTITION BY `Location` ORDER BY AVG(`Shipping times`) ASC
+    ) AS Fastest_Carrier,
+    FIRST_VALUE(`Shipping carriers`) OVER (
+        PARTITION BY `Location` ORDER BY AVG(`Shipping times`) DESC
+    ) AS Slowest_Carrier
+FROM `supply_chain_data`
+GROUP BY `Location`, `Shipping carriers`;
+
+
+-- 12. Supplier with Best Quality per Product Type
+-- Ranks suppliers by defect rate and picks the best for each product type.
+SELECT `Product type`, `Supplier name`, Defect_Rate
+FROM (
+    SELECT 
+        `Product type`, 
+        `Supplier name`,
+        ROUND(AVG(`Defect rates`), 2) AS Defect_Rate,
+        DENSE_RANK() OVER (
+            PARTITION BY `Product type` ORDER BY AVG(`Defect rates`) ASC
+        ) AS Rank_Quality
+    FROM `supply_chain_data`
+    GROUP BY `Product type`, `Supplier name`
+) ranked
+WHERE Rank_Quality = 1;
+
+
+-- 13. Shipping Cost as % of Price
+-- Shows shipping cost weight relative to selling price.
+SELECT 
+    `SKU`, 
+    `Product type`, 
+    `Price`, 
+    `Shipping costs`,
+    ROUND((`Shipping costs` / `Price`) * 100, 2) AS Shipping_Cost_Percentage
+FROM `supply_chain_data`
+ORDER BY Shipping_Cost_Percentage DESC;
+
+
+-- 14. Pass Inspection % per Supplier
+-- Calculates what proportion of a supplier's orders pass inspection.
+SELECT
+    `Supplier name`,
+    COUNT(*) AS Total_Orders,
+    SUM(CASE WHEN `Inspection results` = 'Pass' THEN 1 ELSE 0 END) AS Passed_Orders,
+    ROUND(
+        (SUM(CASE WHEN `Inspection results` = 'Pass' THEN 1 ELSE 0 END) * 100.0) / COUNT(*), 2
+    ) AS Pass_Percentage
+FROM `supply_chain_data`
+GROUP BY `Supplier name`
+ORDER BY Pass_Percentage DESC;
+
+
+-- 15. Top 3 Locations by Average Revenue per Product
+-- Finds the most profitable locations on a per-product basis.
+SELECT 
+    `Location`, 
+    ROUND(AVG(`Revenue generated`), 2) AS Average_Revenue
+FROM `supply_chain_data`
+GROUP BY `Location`
+ORDER BY Average_Revenue DESC
+LIMIT 3;
+
+
+-- 16. Total Stock Levels by Product Type
+-- Summarizes stock availability across product categories.
+SELECT 
+    `Product type`, 
+    SUM(`Stock levels`) AS Total_Stock
+FROM `supply_chain_data`
+GROUP BY `Product type`
+ORDER BY Total_Stock DESC;
+
+
+-- 17. Cost-to-Revenue Ratio per Product Type
+-- Compares total costs to total revenue for each product type.
+SELECT 
+    `Product type`,
+    ROUND(SUM(`Manufacturing costs` + `Shipping costs`) / SUM(`Revenue generated`), 2) AS Cost_to_Revenue_Ratio
+FROM `supply_chain_data`
+GROUP BY `Product type`
+ORDER BY Cost_to_Revenue_Ratio ASC;
